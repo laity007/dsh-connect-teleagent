@@ -155,7 +155,10 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 
 ## 上下文大小
 
-**服务端不提供这个值。** 我试过 `/api/v1/models`、`/cowork/models`、`/api/v1/model/list`、`/user/portal/companyStore/models`、`/cowork/config`，全部 404；推理响应的 `usage` 里也只有 token 计数，没有窗口上限。唯一权威来源是官方桌面客户端内嵌的种子表：**三档共享 100K 上下文 / 16384 输出**（客户端原文「预置档位共享一份 preset-context」）。
+**服务端不提供预置三档的这个值。** 我试过 `/api/v1/models`、`/cowork/models`、`/api/v1/model/list`、`/user/portal/companyStore/models`、`/cowork/config`，全部 404；推理响应的 `usage` 里也只有 token 计数，没有窗口上限。预置三档的唯一权威来源是官方桌面客户端内嵌的种子表：**三档共享 100K 上下文 / 16384 输出**（客户端原文「预置档位共享一份 preset-context」）。
+
+前沿模型（尝鲜组）例外：官方客户端把运行时 catalog 落盘到
+`<userData>/users/<account>/model-catalog.json`（schema v5，storeName `model-catalog`，位置 accountRoot），其中每条自带 `limits`——`xing4.1-preview` 为 context 1024000 / output 128000（另有 input 896000，插件未使用）。本插件按此声明窗口。
 
 所以本插件把窗口做成**可声明的预算**，默认取官方值：
 
@@ -182,13 +185,24 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 
 ## 与旧插件的差异
 
+### Xing4.1-Preview 接入验证记录（2026-12-04）
+
+1. **modelID 证据**：官方客户端（TeleAgent 3.1.1）把运行时 catalog 持久化到
+   `<userData>/users/<account>/model-catalog.json`。其中 frontier/尝鲜组（`title:"尝鲜"，category:"frontier"`）里
+   `displayName:"Xing4.1-Preview"` 配对的 `modelID` 为 **`xing4.1-preview`**（同组还有 `qwen4-max`、`kimi-k3.1-pro-a`）；
+   客户端解析代码与 modelID 校验正则 `^[a-z0-9][a-z0-9._-]{0,63}$` 均在 app.asar 中核对一致。
+2. **实测**：沿本插件签名路径（`scripts/xing-probe.mjs`，单次不重试，提示词「只回复 OK」）得到
+   HTTP 200，回答 `OK`，`finish_reason=stop`，`usage` 含 8 prompt / 34 completion tokens（29 reasoning）。
+3. **服务端身份独立证据**：SSE 每帧回显 `model:"xing4.1-preview"`（独立于请求参数的服务端响应字段），
+   证实网关按该 modelID 路由且完成真实推理。
+
 | 能力 | 说明 |
 |---|---|
 | 推理 | ✅ v1 签名，OpenAI 兼容 SSE，工具调用、system、max_tokens、temperature、stop |
 | 登录 | ✅ 复用现有凭据 + 手动粘贴 token（已移除不可靠的浏览器自动登录） |
 | 积分/签到 | ✅ 余额（`data.current_points_balance`）、每日可领/累计天数/累计积分/今日是否已领、一键领取（GET `checkTask`） |
 | 多账号池 | ⚠️ 只使用 `jet-hub/state.json` 里启用的那一个账号（不做换号） |
-| 模型目录 | 静态表 `chat-nano` 轻量 / `chat-lite` 智能 / `chat-pro` 旗舰（官方客户端档位 ID；网关不提供模型列表端点，三档共享 100K 上下文 / 16384 输出） |
+| 模型目录 | `chat-nano` 轻量 / `chat-lite` 智能 / `chat-pro` 旗舰（官方客户端档位 ID；网关不提供模型列表端点，三档共享 100K 上下文 / 16384 输出）+ `xing4.1-preview`（尝鲜组；来自客户端运行时 catalog 落盘 `model-catalog.json`，1024K / 128K） |
 | 客户端 | 独立 11 KB 面板（旧插件是覆盖 15 个 provider 的 313 KB 单体 bundle） |
 | RPC | 独立 `/api/teleagent-connect`（旧插件是 234 KB 单体 `jet-hub-rpc.js`） |
 
@@ -207,6 +221,7 @@ lib/{openai-compat,sse,message-shape,model-queue}.js
                      从原插件原样复制的通用 SSE / 工具调用解析（与 provider 无关）
 plugin-src/client/   React 设置面板源码
 scripts/build-client.mjs  esbuild 打包
+scripts/xing-probe.mjs   手动单次真实推理探针（前沿模型验证）
 tests/sign.test.mjs  离线单元测试
 ```
 
@@ -236,6 +251,11 @@ npm test        # 全部 4 组离线测试
 | `tests/apply.test.mjs` | `apply()` 不抛错、命令 handler 形状、RPC 路由注册、`login.submit` |
 | `tests/credits.test.mjs` | 用真实抓包报文断言积分/签到字段、模型档位、领取走 GET |
 | `tests/client.test.mjs` | 客户端 bundle 的 slot 注册位置与 provider 门控（`next` 优先） |
+| `tests/xing-model.test.mjs` | `xing4.1-preview` 目录条目、默认 1024K/128K 限额与覆盖优先级、v1 签名可正常构造 |
+
+## 手动探针（前沿模型验证）
+
+`node scripts/xing-probe.mjs [modelID]` —— 沿本插件的签名路径，用已登录凭据对指定 modelID 发**一次**真实推理（提示词固定「只回复 OK」，无 system、无工具、失败不重试）。用于新档位接入前的实测验证，会消耗积分，请有意才跑。
 
 ```sh
 npm run build:client   # 修改 plugin-src/client 后重建 lib/client.js
@@ -276,3 +296,5 @@ npm view dsh-connect-teleagent version   # 确认版本
 ## License
 
 MIT © [alvinhuang0509-design](https://github.com/alvinhuang0509-design)
+
+> AI生成

@@ -9,7 +9,10 @@ import { SIGN_PATH, SIGN_VERSION, SIGN_SCHEME, APP_VERSION } from '../lib/produc
 import { parseCredential, tokenExpiresAtMs, isExpired } from '../lib/credentials.js';
 import { parseCallbackInput as parseLogin } from '../lib/callback.js';
 
-const token = 'Em9xR4:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3OTYzMDEzNjd9.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij0123456';
+// Token exp is far in the future (year 2100): a hardcoded exp near "now"
+// broke the suite the day after it was written (1796301367 expired on
+// 2026-12-03). Absolute times rot; far-future ones do not.
+const token = 'Em9xR4:eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjQxMDI0NDQ4MDB9.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij0123456';
 
 // 1. key extraction
 assert.equal(signingKeyOf(token), 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij0123456');
@@ -118,7 +121,7 @@ assert.equal(parseLogin('这只是一句话，没有任何凭据').token, undefi
 
 // 11. expiry
 const exp = tokenExpiresAtMs(token);
-assert.equal(exp, 1796301367000);
+assert.equal(exp, 4102444800000);
 assert.equal(isExpired({ token }), false);
 assert.equal(isExpired({ token, expires_at: 1 }), true);
 

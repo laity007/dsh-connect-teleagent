@@ -21,7 +21,7 @@
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
     "build": "node scripts/build-client.mjs",
-    "test": "node tests/sign.test.mjs && node tests/apply.test.mjs && node tests/credits.test.mjs && node tests/client.test.mjs && node tests/model-config.test.mjs"
+    "test": "node tests/sign.test.mjs && node tests/apply.test.mjs && node tests/credits.test.mjs && node tests/client.test.mjs && node tests/model-config.test.mjs && node tests/xing-model.test.mjs"
   },
   "dsh": {
     "bundle": {

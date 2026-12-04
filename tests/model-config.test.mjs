@@ -15,9 +15,14 @@ import { pathToFileURL } from 'node:url';
 
 const home = mkdtempSync(join(tmpdir(), 'tg-ctx-'));
 const realHome = process.env.HOME;
-// `homedir()` reads HOME on POSIX; CONFIG_PATH is computed at module load, so
-// this must happen before the import below.
+const realUserProfile = process.env.USERPROFILE;
+// `homedir()` reads HOME on POSIX but USERPROFILE on Windows — both must be
+// redirected, or a Windows run leaks into the real ~/.dsh/teleagent/config.json
+// and the "fresh install" assertions read the user's live settings.
+// CONFIG_PATH is computed at module load, so this must happen before the
+// import below.
 process.env.HOME = home;
+process.env.USERPROFILE = home;
 
 const DIR = join(import.meta.dirname, '..');
 const cfg = await import(pathToFileURL(join(DIR, 'lib/model-config.js')).href);
@@ -32,10 +37,10 @@ try {
   assert.equal(fresh.maxOutputTokens, 16_384);
   assert.equal(existsSync(cfg.CONFIG_PATH), false, 'reading must not create a file');
 
-  // ── every tier reports the default window ─────────────────────────────
+  // ── every model reports its default window ────────────────────────────
   for (const m of FALLBACK_MODELS) {
-    assert.equal(cfg.limitsFor(m.id, fresh).contextWindow, 100_000);
-    assert.equal(cfg.limitsFor(m.id, fresh).maxOutputTokens, 16_384);
+    assert.equal(cfg.limitsFor(m.id, fresh).contextWindow, m.contextWindow);
+    assert.equal(cfg.limitsFor(m.id, fresh).maxOutputTokens, m.maxTokens);
   }
 
   // ── validation: out-of-range and non-numeric fall back, never throw ───
@@ -88,12 +93,13 @@ try {
   const described = cfg.describeConfig();
   assert.equal(described.contextWindow, 500_000);
   assert.deepEqual(described.defaults, { contextWindow: 100_000, maxOutputTokens: 16_384 });
-  assert.equal(described.models.length, 3);
+  assert.equal(described.models.length, 4);
   assert.ok(described.models.every((m) => m.contextWindow === 500_000));
   assert.ok(described.limits.contextWindow.min > 0 && described.limits.contextWindow.max >= 1_000_000);
 
   console.log('✓ context-size config: defaults, validation, persistence, adapter wiring');
 } finally {
-  process.env.HOME = realHome;
+  if (realHome === undefined) delete process.env.HOME; else process.env.HOME = realHome;
+  if (realUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = realUserProfile;
   rmSync(home, { recursive: true, force: true });
 }
