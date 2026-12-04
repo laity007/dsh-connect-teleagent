@@ -198,10 +198,9 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 2. **离线测试通过**：`tests/frontier-models.test.mjs` 覆盖三个显示名→modelID 配对、
    默认限额来自各自目录、限额隔离（只改 Qwen 不影响 Kimi/Xing；全局只改上下文不覆盖各模型默认输出上限）、
    以及每个 modelID 的 v1 签名请求体构造。
-3. **桌面会话实测**：Xing4.1-Preview ✅（用户在 DSH Desktop 连续两轮对话通过）；
-   Qwen4-Max / Kimi K3.1 Pro ⏳ 待用户实测。
-4. **Xing4.1-Preview 的服务端身份独立证据**：沿本插件签名路径（`scripts/xing-probe.mjs`，单次不重试，提示词「只回复 OK」）
-   得到 HTTP 200，回答 `OK`，`finish_reason=stop`，SSE 每帧回显 `model:"xing4.1-preview"`（独立于请求参数的服务端响应字段）。
+3. **桌面会话实测**：Xing4.1-Preview ✅、Qwen4-Max ✅、Kimi K3.1 Pro ✅（均已在 DSH Desktop 使用现有 TeleAgent 账号完成对话验证）。
+4. **网关响应与身份边界**：`xing4.1-preview` 另经单次无重试签名请求（`scripts/xing-probe.mjs`，提示词「只回复 OK」）
+   返回 HTTP 200（回答 `OK`，`finish_reason=stop`，SSE `model` 字段回显 `xing4.1-preview`）。注：响应字段回显与模型自报仅证明当前网关和 DSH 会话通路可用，不单独构成服务端实际路由权重的独立证明。
 
 | 能力 | 说明 |
 |---|---|
@@ -258,6 +257,7 @@ npm test        # 全部 6 组离线测试
 | `tests/apply.test.mjs` | `apply()` 不抛错、命令 handler 形状、RPC 路由注册、`login.submit` |
 | `tests/credits.test.mjs` | 用真实抓包报文断言积分/签到字段、模型档位（含前沿三档目录值）、领取走 GET |
 | `tests/client.test.mjs` | 客户端 bundle 的 slot 注册位置与 provider 门控（`next` 优先） |
+| `tests/model-config.test.mjs` | 上下文/输出上限配置读写、校验、持久化与 `resolveModel` 注入 |
 | `tests/frontier-models.test.mjs` | 前沿三档（xing/qwen/kimi）显示名→modelID 配对、默认限额来自各自目录、限额隔离（单模型覆盖互不影响；全局只改上下文不覆盖各模型默认输出上限）、逐个 modelID 的 v1 签名构造 |
 
 ## 手动探针（前沿模型验证）
@@ -303,5 +303,3 @@ npm view dsh-connect-teleagent version   # 确认版本
 ## License
 
 MIT © [alvinhuang0509-design](https://github.com/alvinhuang0509-design)
-
-> AI生成

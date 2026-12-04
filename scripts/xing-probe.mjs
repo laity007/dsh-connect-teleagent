@@ -62,8 +62,8 @@ async function loadCredential() {
 }
 
 async function main() {
-  const { credential, meta } = await loadCredential();
-  console.log(`[probe] 账号 account_id=${meta.account_id} nickname=${meta.nickname}`);
+  const { credential } = await loadCredential();
+  console.log('[probe] 已加载本地 TeleAgent 凭据（不输出账号标识或令牌）');
   console.log(`[probe] 目标 modelID = ${MODEL}，提示词 = "${PROMPT}"（单次请求，不自动重试）`);
 
   // Body built exactly like lib/adapter.js stream(): model / messages / stream only.
