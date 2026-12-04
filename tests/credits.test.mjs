@@ -12,8 +12,8 @@ const { TeleagentService } = await import(pathToFileURL(`${DIR}/lib/service.js`)
 const { FALLBACK_MODELS } = await import(pathToFileURL(`${DIR}/lib/product.js`).href);
 
 // ── Model catalogue must match the official client's tiers + verified frontier models ─
-assert.deepEqual(FALLBACK_MODELS.map((m) => m.id), ['chat-nano', 'chat-lite', 'chat-pro', 'xing4.1-preview']);
-assert.deepEqual(FALLBACK_MODELS.map((m) => m.name), ['轻量', '智能', '旗舰', 'Xing4.1-Preview']);
+assert.deepEqual(FALLBACK_MODELS.map((m) => m.id), ['chat-nano', 'chat-lite', 'chat-pro', 'xing4.1-preview', 'qwen4-max', 'kimi-k3.1-pro-a']);
+assert.deepEqual(FALLBACK_MODELS.map((m) => m.name), ['轻量', '智能', '旗舰', 'Xing4.1-Preview', 'Qwen4-Max', 'Kimi K3.1 Pro']);
 assert.ok(!FALLBACK_MODELS.some((m) => m.id.startsWith('deepseek')), 'no invented DeepSeek IDs');
 assert.ok(
   FALLBACK_MODELS.filter((m) => m.id.startsWith('chat-')).every((m) => m.contextWindow === 100_000 && m.maxTokens === 16_384),
@@ -21,6 +21,12 @@ assert.ok(
 const xing = FALLBACK_MODELS.find((m) => m.id === 'xing4.1-preview');
 assert.equal(xing?.contextWindow, 1_024_000);
 assert.equal(xing?.maxTokens, 128_000);
+const qwen = FALLBACK_MODELS.find((m) => m.id === 'qwen4-max');
+assert.equal(qwen?.contextWindow, 200_000);
+assert.equal(qwen?.maxTokens, 65_536);
+const kimi = FALLBACK_MODELS.find((m) => m.id === 'kimi-k3.1-pro-a');
+assert.equal(kimi?.contextWindow, 200_000);
+assert.equal(kimi?.maxTokens, 65_536);
 
 // ── Recorded wire responses ─────────────────────────────────────────────
 const USER_CENTER = {

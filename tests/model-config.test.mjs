@@ -85,6 +85,15 @@ try {
   const resolved = await adapter.resolveModel('teleagent', 'chat-lite');
   assert.equal(resolved.context.contextWindow, 500_000, 'resolveModel must use the saved window');
   assert.equal(resolved.defaultMaxTokens, 16_384);
+  // every model — including the frontier trio — resolves id↔name and keeps
+  // its own default output cap under a global WINDOW-only override
+  for (const m of FALLBACK_MODELS) {
+    const r = await adapter.resolveModel('teleagent', m.id);
+    assert.equal(r.id, m.id, `resolveModel id passthrough for ${m.id}`);
+    assert.equal(r.name, m.name, `picker display name for ${m.id}`);
+    assert.equal(r.context.contextWindow, 500_000, `global window applies to ${m.id}`);
+    assert.equal(r.defaultMaxTokens, m.maxTokens, `default output cap for ${m.id} survives a global window override`);
+  }
   // unknown model ids still get a usable budget rather than undefined
   const unknown = await adapter.resolveModel('teleagent', 'chat-future');
   assert.equal(unknown.context.contextWindow, 500_000);
@@ -93,7 +102,7 @@ try {
   const described = cfg.describeConfig();
   assert.equal(described.contextWindow, 500_000);
   assert.deepEqual(described.defaults, { contextWindow: 100_000, maxOutputTokens: 16_384 });
-  assert.equal(described.models.length, 4);
+  assert.equal(described.models.length, 4 + 2);
   assert.ok(described.models.every((m) => m.contextWindow === 500_000));
   assert.ok(described.limits.contextWindow.min > 0 && described.limits.contextWindow.max >= 1_000_000);
 

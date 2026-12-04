@@ -158,7 +158,9 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 **服务端不提供预置三档的这个值。** 我试过 `/api/v1/models`、`/cowork/models`、`/api/v1/model/list`、`/user/portal/companyStore/models`、`/cowork/config`，全部 404；推理响应的 `usage` 里也只有 token 计数，没有窗口上限。预置三档的唯一权威来源是官方桌面客户端内嵌的种子表：**三档共享 100K 上下文 / 16384 输出**（客户端原文「预置档位共享一份 preset-context」）。
 
 前沿模型（尝鲜组）例外：官方客户端把运行时 catalog 落盘到
-`<userData>/users/<account>/model-catalog.json`（schema v5，storeName `model-catalog`，位置 accountRoot），其中每条自带 `limits`——`xing4.1-preview` 为 context 1024000 / output 128000（另有 input 896000，插件未使用）。本插件按此声明窗口。
+`<userData>/users/<account>/model-catalog.json`（schema v5，storeName `model-catalog`，位置 accountRoot），其中每条自带 `limits`：
+`xing4.1-preview` context 1024000 / output 128000（另有 input 896000，插件未使用）；
+`qwen4-max` 与 `kimi-k3.1-pro-a` context 200000 / output 65536（目录未提供 input）。本插件按此声明窗口。
 
 所以本插件把窗口做成**可声明的预算**，默认取官方值：
 
@@ -185,16 +187,21 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 
 ## 与旧插件的差异
 
-### Xing4.1-Preview 接入验证记录（2026-12-04）
+### 前沿模型（尝鲜组）接入验证记录（2026-12-04）
 
-1. **modelID 证据**：官方客户端（TeleAgent 3.1.1）把运行时 catalog 持久化到
-   `<userData>/users/<account>/model-catalog.json`。其中 frontier/尝鲜组（`title:"尝鲜"，category:"frontier"`）里
-   `displayName:"Xing4.1-Preview"` 配对的 `modelID` 为 **`xing4.1-preview`**（同组还有 `qwen4-max`、`kimi-k3.1-pro-a`）；
+1. **modelID 证据（目录已核对）**：官方客户端（TeleAgent 3.1.1）把运行时 catalog 持久化到
+   `<userData>/users/<account>/model-catalog.json`。其中 frontier/尝鲜组（`title:"尝鲜"，category:"frontier"`）的三对配对为：
+   `Xing4.1-Preview → xing4.1-preview`（context 1024000 / output 128000 / input 896000）、
+   `Qwen4-Max → qwen4-max`（context 200000 / output 65536，input 未提供，creditMultiplier 2.1）、
+   `Kimi K3.1 Pro → kimi-k3.1-pro-a`（context 200000 / output 65536，input 未提供，creditMultiplier 4.3；注意末尾的 `-a`）；
    客户端解析代码与 modelID 校验正则 `^[a-z0-9][a-z0-9._-]{0,63}$` 均在 app.asar 中核对一致。
-2. **实测**：沿本插件签名路径（`scripts/xing-probe.mjs`，单次不重试，提示词「只回复 OK」）得到
-   HTTP 200，回答 `OK`，`finish_reason=stop`，`usage` 含 8 prompt / 34 completion tokens（29 reasoning）。
-3. **服务端身份独立证据**：SSE 每帧回显 `model:"xing4.1-preview"`（独立于请求参数的服务端响应字段），
-   证实网关按该 modelID 路由且完成真实推理。
+2. **离线测试通过**：`tests/frontier-models.test.mjs` 覆盖三个显示名→modelID 配对、
+   默认限额来自各自目录、限额隔离（只改 Qwen 不影响 Kimi/Xing；全局只改上下文不覆盖各模型默认输出上限）、
+   以及每个 modelID 的 v1 签名请求体构造。
+3. **桌面会话实测**：Xing4.1-Preview ✅（用户在 DSH Desktop 连续两轮对话通过）；
+   Qwen4-Max / Kimi K3.1 Pro ⏳ 待用户实测。
+4. **Xing4.1-Preview 的服务端身份独立证据**：沿本插件签名路径（`scripts/xing-probe.mjs`，单次不重试，提示词「只回复 OK」）
+   得到 HTTP 200，回答 `OK`，`finish_reason=stop`，SSE 每帧回显 `model:"xing4.1-preview"`（独立于请求参数的服务端响应字段）。
 
 | 能力 | 说明 |
 |---|---|
@@ -202,7 +209,7 @@ token 实际走的是 **`teleai-cowork://auth?token=…`** 这条 deeplink，由
 | 登录 | ✅ 复用现有凭据 + 手动粘贴 token（已移除不可靠的浏览器自动登录） |
 | 积分/签到 | ✅ 余额（`data.current_points_balance`）、每日可领/累计天数/累计积分/今日是否已领、一键领取（GET `checkTask`） |
 | 多账号池 | ⚠️ 只使用 `jet-hub/state.json` 里启用的那一个账号（不做换号） |
-| 模型目录 | `chat-nano` 轻量 / `chat-lite` 智能 / `chat-pro` 旗舰（官方客户端档位 ID；网关不提供模型列表端点，三档共享 100K 上下文 / 16384 输出）+ `xing4.1-preview`（尝鲜组；来自客户端运行时 catalog 落盘 `model-catalog.json`，1024K / 128K） |
+| 模型目录 | `chat-nano` 轻量 / `chat-lite` 智能 / `chat-pro` 旗舰（官方客户端档位 ID；网关不提供模型列表端点，三档共享 100K 上下文 / 16384 输出）+ 前沿三档 `xing4.1-preview`（1024K / 128K）、`qwen4-max`（200K / 64K）、`kimi-k3.1-pro-a`（200K / 64K）（尝鲜组；来自客户端运行时 catalog 落盘 `model-catalog.json`） |
 | 客户端 | 独立 11 KB 面板（旧插件是覆盖 15 个 provider 的 313 KB 单体 bundle） |
 | RPC | 独立 `/api/teleagent-connect`（旧插件是 234 KB 单体 `jet-hub-rpc.js`） |
 
@@ -242,16 +249,16 @@ TeleAgent 网关有服务端风控，且**封禁是账号级的**：一旦被封
 ## 测试
 
 ```sh
-npm test        # 全部 4 组离线测试
+npm test        # 全部 6 组离线测试
 ```
 
 | 测试 | 覆盖 |
 |---|---|
 | `tests/sign.test.mjs` | v1 两轮 HMAC、分隔符、bodyHash、头集合、UUIDv7、凭据/回调解析 |
 | `tests/apply.test.mjs` | `apply()` 不抛错、命令 handler 形状、RPC 路由注册、`login.submit` |
-| `tests/credits.test.mjs` | 用真实抓包报文断言积分/签到字段、模型档位、领取走 GET |
+| `tests/credits.test.mjs` | 用真实抓包报文断言积分/签到字段、模型档位（含前沿三档目录值）、领取走 GET |
 | `tests/client.test.mjs` | 客户端 bundle 的 slot 注册位置与 provider 门控（`next` 优先） |
-| `tests/xing-model.test.mjs` | `xing4.1-preview` 目录条目、默认 1024K/128K 限额与覆盖优先级、v1 签名可正常构造 |
+| `tests/frontier-models.test.mjs` | 前沿三档（xing/qwen/kimi）显示名→modelID 配对、默认限额来自各自目录、限额隔离（单模型覆盖互不影响；全局只改上下文不覆盖各模型默认输出上限）、逐个 modelID 的 v1 签名构造 |
 
 ## 手动探针（前沿模型验证）
 
